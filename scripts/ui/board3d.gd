@@ -280,7 +280,8 @@ func _gui_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		return
-	if _tocchi.size() >= 2 and (ev is InputEventMouseMotion or ev is InputEventMouseButton):
+	# gli eventi del mouse simulati dal tocco sono già gestiti da _tocco
+	if ToccoMappa.mouse_finto(ev):
 		return
 	if ev is InputEventMouseButton:
 		var mb = ev as InputEventMouseButton
@@ -753,58 +754,30 @@ func _pulsa_fari() -> void:
 
 
 # ---------------------------------------------------------------- tocco (iPad)
-## Un dito trascina (arriva come mouse emulato); due dita: pizzico per lo zoom, girare le dita per ruotare,
-## spostarle insieme in su o in giù per inclinare la vista.
-var _tocchi := {}
-var _t_dist := 0.0
-var _t_centro = Vector2.ZERO
-var _t_ang := 0.0
+## Un dito trascina la mappa; due dita: pizzico per lo zoom, girare le dita per ruotare (nello stesso
+## verso delle dita), spostarle insieme in su o in giù per inclinare la vista. Dopo un gesto a due dita
+## il dito rimasto non sposta nulla finché non si staccano tutte le dita.
+var tocco := ToccoMappa.new()
 
 
 func _tocco(ev: InputEvent) -> bool:
-	if ev is InputEventScreenTouch:
-		var st = ev as InputEventScreenTouch
-		if st.pressed:
-			_tocchi[st.index] = st.position
-		else:
-			_tocchi.erase(st.index)
-		if _tocchi.size() >= 2:
-			_t_init()
-		return _tocchi.size() >= 2
-	if ev is InputEventScreenDrag:
-		var sd = ev as InputEventScreenDrag
-		_tocchi[sd.index] = sd.position
-		if _tocchi.size() >= 2:
-			var k: Array = _tocchi.keys()
-			var a: Vector2 = _tocchi[k[0]]
-			var b: Vector2 = _tocchi[k[1]]
-			var d := maxf(1.0, a.distance_to(b))
-			var c = (a + b) / 2.0
-			var ang = (b - a).angle()
-			_due_dita(d / maxf(1.0, _t_dist), c, c - _t_centro, wrapf(ang - _t_ang, -PI, PI))
-			_t_dist = d
-			_t_centro = c
-			_t_ang = ang
-			return true
-	return false
-
-
-func _t_init() -> void:
-	var k: Array = _tocchi.keys()
-	var a: Vector2 = _tocchi[k[0]]
-	var b: Vector2 = _tocchi[k[1]]
-	_t_dist = maxf(1.0, a.distance_to(b))
-	_t_centro = (a + b) / 2.0
-	_t_ang = (b - a).angle()
-	_drag = 0
-	_moved = true
-
-
-func _due_dita(fattore: float, _centro: Vector2, sposta: Vector2, rot: float) -> void:
-	dist = clampf(dist / fattore, 6.0, 110.0)
-	yaw -= rot
-	pitch = clampf(pitch + sposta.y * 0.006, 0.25, 1.45)
+	var g := tocco.evento(ev)
+	if g.is_empty():
+		return false
+	if g["clic"]:
+		var h = _pick(g["centro"])
+		if h > 0:
+			hex_clicked.emit(h)
+	dist = clampf(dist / g["zoom"], 6.0, 110.0)
+	yaw += g["ruota"]
+	pitch = clampf(pitch + g["inclina"] * 0.004, 0.25, 1.45)
+	var dd: Vector2 = g["sposta"]
+	var f = dist * 0.0018
+	var fw := Vector3(sin(yaw), 0, cos(yaw))
+	var rt := Vector3(cos(yaw), 0, -sin(yaw))
+	target -= rt * dd.x * f + fw * dd.y * f
 	_camera()
+	return true
 
 
 # ---------------------------------------------------------------- modelli 3D di porte e flotte

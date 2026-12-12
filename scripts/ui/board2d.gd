@@ -106,7 +106,8 @@ func _gui_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		return
-	if _tocchi.size() >= 2 and (ev is InputEventMouseMotion or ev is InputEventMouseButton):
+	# gli eventi del mouse simulati dal tocco sono già gestiti da _tocco
+	if ToccoMappa.mouse_finto(ev):
 		return
 	if ev is InputEventMouseButton:
 		var mb = ev as InputEventMouseButton
@@ -389,52 +390,21 @@ func _disegna_filo(l: Dictionary, r: float) -> void:
 
 
 # ---------------------------------------------------------------- tocco (iPad)
-## Un dito trascina (arriva come mouse emulato); due dita: pizzico per lo zoom, spostamento del centro per il pan.
-var _tocchi := {}
-var _t_dist := 0.0
-var _t_centro = Vector2.ZERO
-var _t_ang := 0.0
+## Un dito trascina la mappa; due dita: pizzico per lo zoom attorno alle dita e spostamento col punto medio.
+## Dopo un gesto a due dita il dito rimasto non sposta nulla finché non si staccano tutte le dita.
+var tocco := ToccoMappa.new()
 
 
 func _tocco(ev: InputEvent) -> bool:
-	if ev is InputEventScreenTouch:
-		var st = ev as InputEventScreenTouch
-		if st.pressed:
-			_tocchi[st.index] = st.position
-		else:
-			_tocchi.erase(st.index)
-		if _tocchi.size() >= 2:
-			_t_init()
-		return _tocchi.size() >= 2
-	if ev is InputEventScreenDrag:
-		var sd = ev as InputEventScreenDrag
-		_tocchi[sd.index] = sd.position
-		if _tocchi.size() >= 2:
-			var k: Array = _tocchi.keys()
-			var a: Vector2 = _tocchi[k[0]]
-			var b: Vector2 = _tocchi[k[1]]
-			var d := maxf(1.0, a.distance_to(b))
-			var c = (a + b) / 2.0
-			var ang = (b - a).angle()
-			_due_dita(d / maxf(1.0, _t_dist), c, c - _t_centro, wrapf(ang - _t_ang, -PI, PI))
-			_t_dist = d
-			_t_centro = c
-			_t_ang = ang
-			return true
-	return false
-
-
-func _t_init() -> void:
-	var k: Array = _tocchi.keys()
-	var a: Vector2 = _tocchi[k[0]]
-	var b: Vector2 = _tocchi[k[1]]
-	_t_dist = maxf(1.0, a.distance_to(b))
-	_t_centro = (a + b) / 2.0
-	_t_ang = (b - a).angle()
-	_drag = false
-	_moved = true
-
-
-func _due_dita(fattore: float, centro: Vector2, sposta: Vector2, _rot: float) -> void:
-	pan += sposta
-	_zoom_at(centro, fattore)
+	var g := tocco.evento(ev)
+	if g.is_empty():
+		return false
+	if g["clic"]:
+		var h = hex_at(g["centro"])
+		if h > 0:
+			hex_clicked.emit(h)
+	pan += g["sposta"]
+	if g["zoom"] != 1.0:
+		_zoom_at(g["centro"], g["zoom"])
+	queue_redraw()
+	return true
